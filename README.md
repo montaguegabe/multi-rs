@@ -27,8 +27,10 @@ Features:
 The `multi-workspace` PyPI package ships the prebuilt binary for macOS, Linux and Windows (no Python code runs; Python is only the package manager):
 
 ```bash
-uv tool install multi-workspace   # or: pip install multi-workspace
+uv tool install --prerelease allow multi-workspace   # or: pip install --pre multi-workspace
 ```
+
+The Rust implementation is currently published as a pre-release (4.0.0b1); the `--prerelease allow` / `--pre` flags opt in to it. Without them `uv tool install multi-workspace` installs the last Python release.
 
 Version 4.0.0 and later is this Rust implementation; 3.x was the retired Python one. With a Rust toolchain:
 
