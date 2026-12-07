@@ -14,6 +14,11 @@
 //! becomes redundant; if Claude Code loses it, link `.claude/skills` the same
 //! way.
 //!
+//! Every declared repo takes part, not just the active install set: a repo
+//! outside the set that is nevertheless on disk keeps its skills linked, and
+//! the committed `.gitignore` entries for the links stay the same for every
+//! developer. A repo that is not on disk simply has no skills to link.
+//!
 //! Links are relative so they survive moving the workspace or checking it out
 //! as a worktree. A link is recognised as multi-managed by its shape (`../../`
 //! into a `.agents/skills` directory). Only managed links whose target is no
@@ -28,7 +33,7 @@ use std::path::{Path, PathBuf};
 use crate::error::Result;
 use crate::fsx;
 use crate::paths::Paths;
-use crate::repos::load_repos_or_empty;
+use crate::repos::load_declared_repos;
 
 /// Where Codex looks for skills, relative to a directory.
 pub const SKILLS_DIR: &str = ".agents/skills";
@@ -91,7 +96,7 @@ pub struct SkillLinkPlan {
 pub fn plan_skill_links(paths: &Paths) -> Result<SkillLinkPlan> {
     let mut plan = SkillLinkPlan::default();
     let mut seen: HashSet<String> = HashSet::new();
-    for repo in load_repos_or_empty(paths)? {
+    for repo in load_declared_repos(paths)? {
         let repo_rel = repo.relative_path.trim_end_matches('/').to_string();
         for skill_dir in skill_dirs(&skills_dir(&repo.path))? {
             let name = fsx::file_name(&skill_dir);

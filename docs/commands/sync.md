@@ -36,6 +36,8 @@ Use `--install-set NAME` or `--set NAME` to sync only repos whose `repos[].insta
 
 Repos without `installSets` are included in every selected set for backward compatibility. Running `multi sync` with no install set preserves the existing behavior and includes every repo.
 
+Files committed to the workspace repo are independent of the selected set: the managed `.gitignore` and `.ignore` blocks list every declared repo, and generated agent instructions describe every declared repo, so syncing a set never dirties the workspace checkout. Only cloning and the merged VS Code configuration are limited to the set.
+
 ## Subcommands
 
 | Subcommand | Description |

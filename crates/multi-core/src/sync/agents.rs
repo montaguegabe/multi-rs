@@ -5,14 +5,14 @@ use std::path::Path;
 use crate::error::Result;
 use crate::fsx;
 use crate::paths::Paths;
-use crate::repos::load_repos;
+use crate::repos::load_declared_repos;
 
 fn repo_descriptions_section(paths: &Paths) -> Result<String> {
     let settings = paths.settings()?;
     if !settings.agent_instructions().include_repo_descriptions || !settings.has_repos() {
         return Ok(String::new());
     }
-    let described: Vec<(String, String)> = load_repos(paths)?
+    let described: Vec<(String, String)> = load_declared_repos(paths)?
         .into_iter()
         .filter_map(|repo| {
             repo.description
@@ -105,7 +105,7 @@ pub fn sync_all_agents(paths: &Paths) -> Result<()> {
     if settings.is_monorepo() || !settings.has_repos() {
         return Ok(());
     }
-    for repo in load_repos(paths)? {
+    for repo in load_declared_repos(paths)? {
         if repo.path.exists() {
             generate_agents_files(&repo.path, paths, false)?;
         }

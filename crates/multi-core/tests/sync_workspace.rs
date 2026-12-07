@@ -107,9 +107,12 @@ fn install_sets_filter_repos() {
     assert_eq!(settings["multi.public"], "public");
     assert_eq!(settings["multi.legacy"], "legacy");
     assert!(!settings.contains_key("multi.private"));
+    // The committed ignore files list every declared repo whatever set is
+    // synced, so syncing a set never dirties the workspace repo.
     let gitignore = read(&workspace.join(".gitignore"));
-    assert!(gitignore.contains("public/"));
-    assert!(!gitignore.contains("private/"));
+    assert!(gitignore.contains("/public/"));
+    assert!(gitignore.contains("/private/"));
+    assert!(read(&workspace.join(".ignore")).contains("!/private/"));
 
     // Repos without installSets belong to every set, so an unknown set still
     // yields them; a workspace where every repo names sets yields nothing.

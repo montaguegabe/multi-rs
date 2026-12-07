@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use crate::error::Result;
 use crate::fsx;
 use crate::paths::Paths;
-use crate::repos::load_repos_or_empty;
+use crate::repos::load_declared_repos;
 use crate::sync::agents::would_generate_agents_for_repo;
 
 pub const OVERRIDE_FILENAME: &str = "AGENTS.override.md";
@@ -69,7 +69,7 @@ fn instruction_file(directory: &Path) -> Option<PathBuf> {
 
 fn sub_repo_sections(paths: &Paths) -> Result<Vec<(String, PathBuf)>> {
     let mut sections = Vec::new();
-    for repo in load_repos_or_empty(paths)? {
+    for repo in load_declared_repos(paths)? {
         if let Some(source) = instruction_file(&repo.path) {
             let label = repo.relative_path.trim_end_matches('/').to_string();
             sections.push((label, source));
@@ -120,7 +120,7 @@ pub fn would_generate_codex_override(paths: &Paths) -> Result<bool> {
     if target.exists() && !is_generated_override(&target) {
         return Ok(false);
     }
-    let repos = load_repos_or_empty(paths)?;
+    let repos = load_declared_repos(paths)?;
     if repos
         .iter()
         .any(|repo| instruction_file(&repo.path).is_some())

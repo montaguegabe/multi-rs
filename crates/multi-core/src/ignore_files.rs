@@ -9,7 +9,7 @@ use crate::managed_blocks::{
     get_managed_block_lines, has_managed_block, replace_managed_block, ManagedBlock,
 };
 use crate::paths::Paths;
-use crate::repos::load_repos;
+use crate::repos::load_declared_repos;
 use crate::sync::agents::would_generate_agents_for_repo;
 use crate::sync::codex::{would_generate_codex_override, OVERRIDE_IGNORE_ENTRY};
 use crate::sync::skills::root_skill_link_entries;
@@ -73,22 +73,37 @@ impl IgnoreFile {
     }
 }
 
-fn repo_entries(paths: &Paths) -> Result<Vec<String>> {
-    let mut entries = vec![REPO_DIRECTORIES_COMMENT.to_string()];
-    for repo in load_repos(paths)? {
-        entries.push(format!("/{}/", repo.relative_path));
-        entries.push(format!("/{}", repo.relative_path));
+/// `(comment, per-repo lines)` for every declared repo, or nothing when the
+/// workspace declares no repos. Both ignore files are committed, so they list
+/// every declared repo regardless of the install set being synced; ignoring a
+/// directory that is not on disk costs nothing, while an install-set-specific
+/// list would dirty the workspace repo on every sync.
+fn declared_entries(
+    paths: &Paths,
+    comment: &str,
+    render: impl Fn(&str) -> [String; 2],
+) -> Result<Vec<String>> {
+    let repos = load_declared_repos(paths)?;
+    if repos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut entries = vec![comment.to_string()];
+    for repo in repos {
+        entries.extend(render(&repo.relative_path));
     }
     Ok(entries)
 }
 
+fn repo_entries(paths: &Paths) -> Result<Vec<String>> {
+    declared_entries(paths, REPO_DIRECTORIES_COMMENT, |path| {
+        [format!("/{path}/"), format!("/{path}")]
+    })
+}
+
 fn search_entries(paths: &Paths) -> Result<Vec<String>> {
-    let mut entries = vec![SEARCH_COMMENT.to_string()];
-    for repo in load_repos(paths)? {
-        entries.push(format!("!/{}/", repo.relative_path));
-        entries.push(format!("!/{}", repo.relative_path));
-    }
-    Ok(entries)
+    declared_entries(paths, SEARCH_COMMENT, |path| {
+        [format!("!/{path}/"), format!("!/{path}")]
+    })
 }
 
 fn with_generated_files_header(entries: Vec<String>) -> Vec<String> {
@@ -186,11 +201,10 @@ pub fn update_gitignore_with_generated_files(paths: &Paths) -> Result<()> {
     IgnoreFile::new(paths.gitignore_path(), GENERATED_FILES_BLOCK)
         .set_managed_lines(&with_generated_files_header(root_entries))?;
 
-    let settings = paths.settings()?;
-    if settings.is_monorepo() || !settings.has_repos() {
+    if paths.settings()?.is_monorepo() {
         return Ok(());
     }
-    for repo in load_repos(paths)? {
+    for repo in load_declared_repos(paths)? {
         if !repo.path.join(".git").exists() {
             continue;
         }

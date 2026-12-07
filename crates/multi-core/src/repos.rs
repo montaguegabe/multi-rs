@@ -283,6 +283,14 @@ pub fn load_repos_or_empty(paths: &Paths) -> Result<Vec<Repository>> {
     }
 }
 
+/// Every repo declared in `multi.json`, whatever install set is selected on
+/// `paths`. Files committed to the workspace repo (the managed `.gitignore`
+/// and `.ignore` blocks, the generated agent files) are built from this list
+/// so they are identical no matter which install set a developer syncs.
+pub fn load_declared_repos(paths: &Paths) -> Result<Vec<Repository>> {
+    load_repos_or_empty(&paths.clone().with_install_set(None))
+}
+
 /// Like [`load_repos`], minus repos that are not cloned in this workspace.
 pub fn load_cloned_repos(paths: &Paths) -> Result<Vec<Repository>> {
     Ok(load_repos(paths)?
