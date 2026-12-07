@@ -15,6 +15,8 @@ The `add` command appends a repository to `multi.json` and runs `multi sync` so 
 
 If the repo slug starts with the workspace directory name plus `-`, `multi add` automatically writes a short local `name` to `multi.json`. For example, in a workspace named `t-ide`, adding `https://github.com/org/t-ide-cli` will use local folder `cli`.
 
+The new repo must end up on the workspace branch. When the remote's default branch differs (for example a `develop` repo added to a `main` workspace), the repo is still added and cloned, but `multi add` exits with an error telling you to either set `"fixedBranch"` on its `multi.json` entry and run `multi sync`, or create the workspace branch in that repo.
+
 ## Options
 
 - `--name TEXT` — override the local directory name written to `multi.json`

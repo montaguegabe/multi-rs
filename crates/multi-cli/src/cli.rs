@@ -693,7 +693,12 @@ pub fn post_command_branch_check(install_set: Option<&str>) -> Result<()> {
     if paths.settings()?.is_monorepo() {
         return Ok(());
     }
-    check_all_on_same_branch(&paths, true).map(|_| ())
+    match check_all_on_same_branch(&paths, true) {
+        // A workspace without repos (for example right after `multi remove`
+        // took the last one out) has nothing to check.
+        Err(Error::NoRepositories(_)) => Ok(()),
+        other => other.map(|_| ()),
+    }
 }
 
 #[cfg(test)]

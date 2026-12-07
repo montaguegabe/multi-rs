@@ -66,11 +66,21 @@ fn save_registry_to(path: &Path, repos: &BTreeMap<String, String>) {
     }
 }
 
-/// Remember where `url` is cloned.
+/// Remember where `url` is cloned. Entries whose clone no longer exists are
+/// dropped at the same time, so the registry does not accumulate every
+/// temporary workspace that was ever synced.
 pub fn register_repo(url: &str, path: &Path) {
     let mut repos = load_registry();
     let normalized = normalize_repo_url(url);
     repos.insert(normalized.clone(), fsx::resolve(path).display().to_string());
+    let before = repos.len();
+    repos.retain(|_, clone| Path::new(clone).exists());
+    if repos.len() < before {
+        log::debug!(
+            "Pruned {} registry entries pointing at missing clones",
+            before - repos.len()
+        );
+    }
     save_registry(&repos);
     log::debug!("Registered repo {normalized} at {}", path.display());
 }
@@ -109,5 +119,21 @@ mod tests {
         repos.insert("https://x/z".to_string(), "/tmp/z".to_string());
         save_registry_to(&file, &repos);
         assert_eq!(load_registry_from(&file), repos);
+    }
+
+    #[test]
+    fn registering_prunes_entries_whose_clone_is_gone() {
+        let home = tempfile::tempdir().unwrap();
+        fsx::set_multi_home_dir(home.path().to_path_buf());
+        let clone = home.path().join("clone");
+        std::fs::create_dir_all(clone.join(".git")).unwrap();
+        let gone = home.path().join("gone");
+        std::fs::create_dir_all(&gone).unwrap();
+        register_repo("https://x/gone", &gone);
+        std::fs::remove_dir_all(&gone).unwrap();
+        register_repo("https://x/clone", &clone);
+        let repos = load_registry();
+        assert!(repos.contains_key("https://x/clone"));
+        assert!(!repos.contains_key("https://x/gone"));
     }
 }

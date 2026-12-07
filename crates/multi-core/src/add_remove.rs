@@ -6,14 +6,15 @@ use serde_json::{Map, Value};
 
 use crate::error::{Error, Result};
 use crate::fsx;
-use crate::git::{check_repo_is_clean, run_git};
+use crate::git::{check_repo_is_clean, describe_head, expected_branch_for_repo, run_git};
 use crate::ignore_files::{
     clear_subrepo_generated_file_block, remove_gitignore_entries_for_repos,
-    remove_ignore_entries_for_repos,
+    remove_ignore_entries_for_repos, update_gitignore_with_repos, update_ignore_with_repos,
 };
 use crate::jsonc::{read_json_object, write_json_object_2};
 use crate::paths::Paths;
 use crate::repo_urls::{derive_explicit_local_name, derive_repo_slug_from_url, normalize_repo_url};
+use crate::repos::load_repos;
 use crate::sync::vscode::merge_vscode_configs;
 use crate::sync::{sync, SyncOptions};
 
@@ -106,8 +107,34 @@ pub fn add_repo(target_dir: &Path, repo_url: &str, name: Option<&str>) -> Result
     log::info!("Added '{repo_name}' to multi.json");
 
     sync(&paths.root_dir, &SyncOptions::default())?;
+    if !is_monorepo {
+        check_added_repo_branch(&paths, &repo_name)?;
+    }
     log::info!("✅ Successfully added {repo_name}");
     Ok(repo_name)
+}
+
+/// After the clone, the new repo must be on the workspace branch. A remote
+/// whose default branch differs (for example `develop` next to a `main`
+/// workspace) is cloned anyway; fail loudly with the two ways to fix it
+/// rather than leave the workspace mismatched for every later command.
+fn check_added_repo_branch(paths: &Paths, repo_name: &str) -> Result<()> {
+    let Some(repo) = load_repos(paths)?
+        .into_iter()
+        .find(|repo| repo.name == repo_name)
+    else {
+        return Ok(());
+    };
+    let root_branch = describe_head(&paths.root_dir)?;
+    let branch = describe_head(&repo.path)?;
+    let expected = expected_branch_for_repo(&repo, Some(&root_branch));
+    if Some(&branch) == expected.as_ref() {
+        return Ok(());
+    }
+    let expected = expected.unwrap_or(root_branch);
+    Err(Error::Git(format!(
+        "Added {repo_name}, but it is on branch '{branch}' while the workspace expects '{expected}'. Either add \"fixedBranch\": \"{branch}\" to its entry in multi.json and run `multi sync`, or create branch '{expected}' in {repo_name}."
+    )))
 }
 
 /// Options for [`remove_repo`].
@@ -166,6 +193,10 @@ pub fn remove_repo(target_dir: &Path, repo_name: &str, options: &RemoveOptions) 
     if !is_monorepo {
         remove_gitignore_entries_for_repos(&paths, std::slice::from_ref(&relative_path))?;
         remove_ignore_entries_for_repos(&paths, std::slice::from_ref(&relative_path))?;
+        // Rebuild the managed blocks from what is left so an emptied block
+        // does not keep its header comment.
+        update_gitignore_with_repos(&paths)?;
+        update_ignore_with_repos(&paths)?;
         if repo_path.exists() {
             clear_subrepo_generated_file_block(&repo_path)?;
         }

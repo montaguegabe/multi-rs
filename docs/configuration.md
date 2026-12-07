@@ -52,23 +52,28 @@ If directories listed in `repos` contain their own `.git` folders, that is **not
 
 | Type | Default | Description |
 |------|---------|-------------|
-| boolean | `false` | Enable symlinking to existing repository clones instead of re-cloning |
+| boolean | `false` | Allow symlinking to existing repository clones instead of re-cloning |
 
-When enabled, Multi maintains a global registry at `~/.multi/repos.json` that tracks where repositories have been cloned. If a repository already exists in another workspace, Multi will create a symlink to it instead of cloning fresh.
+Multi maintains a global registry at `~/.multi/repos.json` that tracks where repositories have been cloned. Symlinking is opt-in at two levels: this workspace-wide flag must be `true` **and** the repo entry must set `allowSymlink: true` (see [`allowSymlink`](#repository-options)). When both are set and the repository already exists in another workspace, Multi creates a symlink to it instead of cloning fresh. Entries whose clone has been deleted are pruned from the registry on the next sync.
 
 This is useful when you work with the same repositories across multiple workspaces, as it:
 - Saves disk space by avoiding duplicate clones
 - Keeps repository state synchronized across workspaces
 - Speeds up `multi sync` by avoiding network operations
 
-#### Example: Enable symlinks globally
+#### Example: Enable symlinks for one repo
 
 ```json
 {
   "allowSymlinks": true,
-  "repos": [...]
+  "repos": [
+    { "url": "https://github.com/org/backend" },
+    { "url": "https://github.com/org/shared-lib", "allowSymlink": true }
+  ]
 }
 ```
+
+Here `backend` is always cloned; `shared-lib` is symlinked to an existing clone when the registry knows one.
 
 ---
 
@@ -113,14 +118,14 @@ An array of repository configurations. Each repository object supports:
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `url` | string | Yes* | - | Git repository URL (HTTPS or SSH). *Not required in monorepo mode. |
+| `url` | string | Yes* | - | Git repository URL (HTTPS or SSH) without a trailing `.git`; the last URL segment becomes the default `name`. *Not required in monorepo mode. |
 | `name` | string | No** | Last segment of URL | Repository identity/name. **Required in monorepo mode if no URL. |
 | `path` | string | No | `name` | Custom on-disk location, relative to the workspace root. Use to place a repo under a nested directory (e.g. `services/api`) instead of a flat top-level folder. Must be a relative path (no leading `/`, no `..`). |
 | `description` | string | No | - | Repository description available to generated root agent instructions |
 | `skipVSCode` | boolean | No | `false` | Skip this repo when merging VS Code configurations |
-| `allowSymlink` | boolean | No | `false` | Allow symlinking to an existing clone of this repo |
+| `allowSymlink` | boolean | No | `false` | Symlink this repo to an existing clone instead of cloning. Also requires the workspace-wide [`allowSymlinks`](#allowsymlinks) flag. |
 | `manageGitignore` | boolean | No | `true` | Manage Multi-generated entries in this repo's `.gitignore` |
-| `fixedBranch` | string | No | - | Keep this repo on a fixed branch during branch synchronization and worktree creation |
+| `fixedBranch` | string | No | - | Keep this repo on a fixed branch during branch synchronization and worktree creation. Required when the repo's default branch differs from the workspace branch (for example a `develop` repo in a `main` workspace). |
 | `installSets` | string[] | No | included in all sets | Named sync/install sets that include this repo when `multi sync --install-set` is used |
 
 #### Example: Basic repository list
@@ -130,7 +135,7 @@ An array of repository configurations. Each repository object supports:
   "repos": [
     { "url": "https://github.com/org/backend" },
     { "url": "https://github.com/org/frontend" },
-    { "url": "git@github.com:org/private-repo.git" }
+    { "url": "git@github.com:org/private-repo" }
   ]
 }
 ```
@@ -195,7 +200,7 @@ Use `installSets` when an installer should sync only a public/runtime subset of 
       "installSets": ["default", "dev"]
     },
     {
-      "url": "git@github.com:org/product-ios.git",
+      "url": "git@github.com:org/product-ios",
       "name": "ios",
       "installSets": ["dev"]
     },
@@ -277,10 +282,11 @@ Use the configured parts directory for tracked Claude Code and Codex hook instru
 
 #### Example: Enable symlink for a specific repo
 
-Use this when a repository should be symlinked to an existing clone (saves disk space and keeps state synchronized):
+Use this when a repository should be symlinked to an existing clone (saves disk space and keeps state synchronized). The workspace-wide `allowSymlinks` flag must be on as well:
 
 ```json
 {
+  "allowSymlinks": true,
   "repos": [
     { "url": "https://github.com/org/shared-lib" },
     {
@@ -464,7 +470,7 @@ The shared tasks file is merged after all sub-repo tasks are collected, so you c
       "skipVSCode": true
     },
     {
-      "url": "git@github.com:myorg/shared-utils.git",
+      "url": "git@github.com:myorg/shared-utils",
       "name": "shared",
       "allowSymlink": true
     }

@@ -8,7 +8,7 @@ use crate::error::Result;
 use crate::ignore_files::update_gitignore_with_generated_files;
 use crate::jsonc::{soft_read_json_file, write_jsonc_file};
 use crate::paths::{vscode_config_dir, Paths};
-use crate::repos::{load_repos, Repository};
+use crate::repos::{load_repos_or_empty, Repository};
 
 use super::helpers::{deep_merge, VscodeFileMerger};
 
@@ -104,7 +104,7 @@ impl VscodeFileMerger for SettingsFileMerger<'_> {
         }
 
         // Add Python paths for autocomplete.
-        let python_paths: Vec<String> = load_repos(self.paths)?
+        let python_paths: Vec<String> = load_repos_or_empty(self.paths)?
             .into_iter()
             .filter(Repository::is_python)
             .map(|repo| repo.relative_path)

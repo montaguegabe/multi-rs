@@ -106,7 +106,7 @@ Configuration (`multi.json`) is documented in [docs/configuration.md](docs/confi
 {
   "repos": [
     { "name": "cli", "url": "https://github.com/org/product-cli", "installSets": ["default", "dev"] },
-    { "name": "ios", "url": "git@github.com:org/product-ios.git", "installSets": ["dev"] }
+    { "name": "ios", "url": "git@github.com:org/product-ios", "installSets": ["dev"] }
   ]
 }
 ```

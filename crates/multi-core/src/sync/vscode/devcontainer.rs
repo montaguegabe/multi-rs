@@ -6,7 +6,7 @@ use crate::error::Result;
 use crate::fsx;
 use crate::jsonc::{soft_read_json_file, write_json_file};
 use crate::paths::Paths;
-use crate::repos::load_repos;
+use crate::repos::load_repos_or_empty;
 
 use super::helpers::prefix_repo_name_to_path_recursive;
 
@@ -15,7 +15,7 @@ use super::helpers::prefix_repo_name_to_path_recursive;
 /// `devcontainer.json` at the repo.
 pub fn sync_devcontainer(paths: &Paths) -> Result<()> {
     let destination = paths.root_dir.join(".devcontainer");
-    for repo in load_repos(paths)? {
+    for repo in load_repos_or_empty(paths)? {
         let source = repo.path.join(".devcontainer");
         if !source.is_dir() {
             continue;

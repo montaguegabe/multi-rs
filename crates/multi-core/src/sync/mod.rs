@@ -137,7 +137,7 @@ fn clone_repo(repo: &Repository, expected_branch: Option<&str>) -> Result<()> {
         match run_git(&temp_repo_path, &["checkout", "-q", branch]) {
             Ok(_) => log::info!("✅ Cloned {} and checked out branch {branch}", repo.name),
             Err(_) => log::warn!(
-                "Branch {branch} not found in {}, staying on default branch.",
+                "Branch {branch} not found in {}, staying on default branch. If this repo should stay on its own branch, add \"fixedBranch\" to its multi.json entry.",
                 repo.name
             ),
         }

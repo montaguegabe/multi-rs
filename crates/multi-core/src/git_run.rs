@@ -13,7 +13,6 @@ pub fn run_git_command(repo_path: &Path, git_args: &[String]) -> Result<()> {
     let args: Vec<&str> = git_args.iter().map(String::as_str).collect();
     let output = git_output(repo_path, &args)?;
     if !output.status.success() {
-        log::error!("Failed to run git command in {}", repo_path.display());
         let stderr = String::from_utf8_lossy(&output.stderr);
         let detail = if stderr.trim().is_empty() {
             String::new()

@@ -10,7 +10,7 @@ use crate::jsonc::{
     apply_defaults_to_structure, soft_read_json_file, write_jsonc_file, SOURCE_KEY,
 };
 use crate::paths::Paths;
-use crate::repos::{load_repos, Repository};
+use crate::repos::{load_repos_or_empty, Repository};
 
 use super::GENERATED_HEADER;
 
@@ -228,7 +228,7 @@ pub trait VscodeFileMerger {
             fsx::remove_file(&destination)?;
         }
         let mut merged = Map::new();
-        for repo in load_repos(self.paths())? {
+        for repo in load_repos_or_empty(self.paths())? {
             if repo.skip_vscode {
                 log::debug!(
                     "Skipping {} for {}",
