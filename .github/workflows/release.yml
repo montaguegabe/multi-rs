@@ -19,6 +19,11 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "zensical.toml"
+      - ".github/workflows/docs.yml"
+      - "**.md"
   workflow_dispatch:
 
 permissions:
