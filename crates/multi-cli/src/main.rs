@@ -2,7 +2,6 @@
 
 mod cli;
 
-use std::io::IsTerminal;
 use std::process::ExitCode;
 
 use clap::Parser;
@@ -24,16 +23,12 @@ fn main() -> ExitCode {
         }
     }
 
-    // After commands, check that all sub-repos are on their expected branch.
-    // Some commands (like doctor) intentionally run outside a workspace.
+    // After commands that clone or switch branches, warn when sub-repos are
+    // not on their expected branch. The command itself succeeded, so this
+    // stays a warning.
     if args.command.runs_post_branch_check() {
         if let Err(err) = cli::post_command_branch_check(args.install_set()) {
-            let message = err.to_string();
-            if std::io::stderr().is_terminal() {
-                eprintln!("\x1b[31m{message}\x1b[0m");
-            } else {
-                eprintln!("{message}");
-            }
+            log::warn!("{err}");
         }
     }
     ExitCode::SUCCESS

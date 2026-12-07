@@ -118,7 +118,6 @@ fn with_generated_files_header(entries: Vec<String>) -> Vec<String> {
 fn subrepo_generated_entries(repo_path: &Path, paths: &Paths) -> Result<Vec<String>> {
     let mut entries = Vec::new();
     if would_generate_agents_for_repo(repo_path, paths, false)? {
-        entries.push("CLAUDE.md".to_string());
         entries.push("AGENTS.md".to_string());
     }
     let vscode_dir = repo_path.join(".vscode");
@@ -191,7 +190,6 @@ pub fn update_gitignore_with_generated_files(paths: &Paths) -> Result<()> {
     .map(|s| s.to_string())
     .collect();
     if would_generate_agents_for_repo(&paths.root_dir, paths, true)? {
-        root_entries.push("CLAUDE.md".to_string());
         root_entries.push("AGENTS.md".to_string());
     }
     if would_generate_codex_override(paths)? {

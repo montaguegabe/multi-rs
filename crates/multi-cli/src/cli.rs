@@ -6,8 +6,8 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use multi_core::add_remove::{add_repo, remove_repo, RemoveOptions};
 use multi_core::branch::{check_branch_alignment, set_branch_in_all_repos};
 use multi_core::collaborator::{
-    accept_collaborator_invitations, load_recent_github_usernames, manage_collaborator,
-    prompt_for_github_username, CollaboratorAction,
+    accept_collaborator_invitations, manage_collaborator, prompt_for_github_username,
+    CollaboratorAction,
 };
 use multi_core::convert_monorepo::convert_to_monorepo;
 use multi_core::doctor::{log_report, run_doctor_checks, run_doctor_fixes, DoctorOptions};
@@ -133,6 +133,7 @@ pub enum Command {
     /// Remove a repository from the workspace.
     ///
     /// Removes the repo entry from multi.json and cleans up ignore files.
+    /// The repo is identified by its name or by its workspace-relative path.
     Remove {
         repo_name: String,
         /// Also delete local directory/symlink.
@@ -176,22 +177,14 @@ pub enum Command {
 }
 
 impl Command {
-    /// Commands excluded from the post-command branch check: `branch`
-    /// reports branch state itself, `doctor` runs outside workspaces,
-    /// `hooks` and `recent-users` are branch-independent, and `open` /
-    /// `service` / `skills` are not workspace commands.
+    /// Commands followed by a branch-alignment warning: the ones that clone
+    /// or switch branches and so can leave sub-repos off the workspace
+    /// branch. `branch` and `git` check alignment themselves; the others do
+    /// not touch branches.
     pub fn runs_post_branch_check(&self) -> bool {
-        !matches!(
+        matches!(
             self,
-            Command::Branch { .. }
-                | Command::Doctor { .. }
-                | Command::Hooks { .. }
-                | Command::Open { .. }
-                | Command::Service { .. }
-                | Command::Skills { .. }
-                | Command::Collaborator {
-                    command: CollaboratorCommand::RecentUsers
-                }
+            Command::Sync(_) | Command::Add { .. } | Command::Init(_) | Command::SetBranch { .. }
         )
     }
 }
@@ -248,8 +241,6 @@ pub enum CollaboratorCommand {
         #[arg(long)]
         yes: bool,
     },
-    /// List recent GitHub usernames used by collaborator commands.
-    RecentUsers,
 }
 
 #[derive(Debug, Subcommand)]
@@ -344,7 +335,7 @@ pub enum SyncCommand {
         #[command(subcommand)]
         command: Option<VscodeCommand>,
     },
-    /// Generate AGENTS.md and CLAUDE.md from AGENTS.parts/*.md files.
+    /// Generate AGENTS.md from AGENTS.parts/*.md files.
     Agents,
     /// Sync GitHub Actions workflow files into root .github/workflows (monorepo mode only).
     Github,
@@ -652,16 +643,6 @@ fn run_collaborator(command: &CollaboratorCommand) -> Result<()> {
             None,
             *yes,
         ),
-        CollaboratorCommand::RecentUsers => {
-            let users = load_recent_github_usernames();
-            if users.is_empty() {
-                println!("No recent GitHub users.");
-            }
-            for user in users {
-                println!("{user}");
-            }
-            Ok(())
-        }
     }
 }
 
@@ -682,7 +663,8 @@ fn run_open(path: &Path) -> Result<()> {
     open::that(&url).map_err(|e| Error::Other(format!("Failed to open {url}: {e}")))
 }
 
-/// Verify expected-branch alignment after a command (never fatal).
+/// Verify expected-branch alignment after a command. The result is reported
+/// as a warning by `main`; it never changes the exit status.
 pub fn post_command_branch_check(install_set: Option<&str>) -> Result<()> {
     let paths = match Paths::from_cwd(install_set) {
         Ok(paths) => paths,

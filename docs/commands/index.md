@@ -7,7 +7,7 @@ Multi provides commands for managing your multi-repo workspace.
 | Command | Description |
 |---------|-------------|
 | [`add`](add.md) | Add a repository to an existing workspace |
-| [`collaborator`](collaborator.md) | Add, accept, remove, and list recent GitHub collaborators across workspace repos |
+| [`collaborator`](collaborator.md) | Add, accept and remove GitHub collaborators across workspace repos |
 | [`init`](init.md) | Initialize a new multi workspace |
 | [`sync`](sync.md) | Sync configurations and repositories |
 | [`sync github`](sync-github.md) | Sync root GitHub Actions workflows (monorepo mode) |

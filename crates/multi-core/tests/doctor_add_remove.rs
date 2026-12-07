@@ -172,9 +172,13 @@ fn doctor_looks_up_repos_at_their_configured_path() {
         report
             .warnings
             .iter()
-            .any(|w| w.contains("not found on disk: repo1")),
+            .any(|w| w.contains("not found on disk: services/repo1")),
         "{report:?}"
     );
+
+    // `multi remove` accepts the path as well as the name.
+    remove_repo(&ws.root, "services/repo1", &RemoveOptions::default()).unwrap();
+    assert_eq!(ws.multi_json()["repos"].as_array().unwrap().len(), 1);
 }
 
 #[test]

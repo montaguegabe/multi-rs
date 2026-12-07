@@ -6,7 +6,9 @@ use serde_json::{Map, Value};
 
 use crate::error::{Error, Result};
 use crate::fsx;
-use crate::git::{check_repo_is_clean, describe_head, expected_branch_for_repo, run_git};
+use crate::git::{
+    check_repo_is_clean, current_branch_name, describe_head, expected_branch_for_repo, run_git,
+};
 use crate::ignore_files::{
     clear_subrepo_generated_file_block, remove_gitignore_entries_for_repos,
     remove_ignore_entries_for_repos, update_gitignore_with_repos, update_ignore_with_repos,
@@ -26,6 +28,17 @@ fn entry_name(entry: &Value) -> String {
         .unwrap_or_else(|| {
             derive_repo_slug_from_url(entry.get("url").and_then(Value::as_str).unwrap_or(""))
         })
+}
+
+/// The workspace-relative path of a raw `repos[]` entry: `path`, or the name.
+fn entry_relative_path(entry: &Value) -> String {
+    entry
+        .get("path")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| p.trim_matches('/').to_string())
+        .unwrap_or_else(|| entry_name(entry))
 }
 
 fn repos_list(config: &Map<String, Value>) -> Vec<Value> {
@@ -125,13 +138,14 @@ fn check_added_repo_branch(paths: &Paths, repo_name: &str) -> Result<()> {
     else {
         return Ok(());
     };
-    let root_branch = describe_head(&paths.root_dir)?;
+    let root_branch = current_branch_name(&paths.root_dir)?;
+    let Some(expected) = expected_branch_for_repo(&repo, root_branch.as_deref()) else {
+        return Ok(());
+    };
     let branch = describe_head(&repo.path)?;
-    let expected = expected_branch_for_repo(&repo, Some(&root_branch));
-    if Some(&branch) == expected.as_ref() {
+    if branch == expected {
         return Ok(());
     }
-    let expected = expected.unwrap_or(root_branch);
     Err(Error::Git(format!(
         "Added {repo_name}, but it is on branch '{branch}' while the workspace expects '{expected}'. Either add \"fixedBranch\": \"{branch}\" to its entry in multi.json and run `multi sync`, or create branch '{expected}' in {repo_name}."
     )))
@@ -146,26 +160,30 @@ pub struct RemoveOptions {
     pub force: bool,
 }
 
-/// Remove `repo_name` from multi.json and clean up ignore files.
+/// Remove the repo called `repo_name` (its name or its workspace-relative
+/// path) from multi.json and clean up ignore files.
 pub fn remove_repo(target_dir: &Path, repo_name: &str, options: &RemoveOptions) -> Result<()> {
     let paths = Paths::discover(target_dir, None)?;
     let is_monorepo = paths.settings()?.is_monorepo();
     let mut config = read_json_object(&paths.multi_json_path())?;
     let mut repos = repos_list(&config);
 
+    let wanted_path = repo_name.trim_matches('/');
     let index = repos
         .iter()
-        .position(|entry| entry_name(entry) == repo_name)
-        .ok_or_else(|| Error::Other(format!("No repo named '{repo_name}' found in multi.json.")))?;
+        .position(|entry| entry_relative_path(entry) == wanted_path)
+        .or_else(|| {
+            repos
+                .iter()
+                .position(|entry| entry_name(entry) == repo_name)
+        })
+        .ok_or_else(|| {
+            Error::Other(format!(
+                "No repo named '{repo_name}' (by name or path) found in multi.json."
+            ))
+        })?;
 
-    let relative_path = repos[index]
-        .get("path")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .unwrap_or(repo_name)
-        .trim_matches('/')
-        .to_string();
+    let relative_path = entry_relative_path(&repos[index]);
     let repo_path = paths.root_dir.join(&relative_path);
 
     if options.delete && (repo_path.exists() || fsx::is_symlink(&repo_path)) {

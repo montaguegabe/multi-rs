@@ -1,6 +1,6 @@
 # sync agents
 
-Generate `AGENTS.md` and `CLAUDE.md` from optional Markdown part files.
+Generate `AGENTS.md` from optional Markdown part files.
 
 ## Usage
 
@@ -12,14 +12,14 @@ multi sync agents
 
 The `sync agents` command is disabled unless `agentInstructions.enabled` is set to `true` in `multi.json`.
 
-When enabled, it concatenates tracked Markdown files from `AGENTS.parts/*.md` and writes matching `AGENTS.md` and `CLAUDE.md` files. Generated files are added to Multi-managed `.gitignore` blocks when generation applies.
+When enabled, it concatenates tracked Markdown files from `AGENTS.parts/*.md` and writes a matching `AGENTS.md` file. Codex and Claude Code both read `AGENTS.md`, so no separate `CLAUDE.md` is written; a `CLAUDE.md` copy left behind by an earlier version of Multi is removed (symlinks and hand-written files are left alone). Generated files are added to Multi-managed `.gitignore` blocks when generation applies.
 
 ## How It Works
 
 1. Reads `agentInstructions` settings from `multi.json`.
 2. Reads `AGENTS.parts/*.md` files in lexicographic order from the workspace root and each sub-repo.
 3. Prepends root repository descriptions when `includeRepoDescriptions` is enabled.
-4. Writes generated `AGENTS.md` and `CLAUDE.md` beside the source parts directory.
+4. Writes the generated `AGENTS.md` beside the source parts directory.
 
 ## Configuration
 
@@ -68,20 +68,17 @@ Running `multi sync agents` generates:
 
 ```
 my-workspace/
-├── CLAUDE.md                     # Generated from root AGENTS.parts
 ├── AGENTS.md                     # Generated from root AGENTS.parts
 ├── api-repo/
-│   ├── CLAUDE.md                 # Generated from api-repo/AGENTS.parts
 │   └── AGENTS.md                 # Generated from api-repo/AGENTS.parts
 └── web-repo/
-    ├── CLAUDE.md                 # Generated from web-repo/AGENTS.parts
     └── AGENTS.md                 # Generated from web-repo/AGENTS.parts
 ```
 
 ## Why Use This?
 
 - **Composable instructions**: Split large agent guidance into ordered, focused files
-- **Tool compatibility**: Generate both `AGENTS.md` and `CLAUDE.md`
+- **Tool compatibility**: One `AGENTS.md` that Codex and Claude Code both read
 - **Team consistency**: Share AI context across different tools
 - **Repository documentation**: Reuse repo descriptions from `multi.json`
 
@@ -89,7 +86,7 @@ my-workspace/
 
 Use `AGENTS.parts/*.md` for tracked Claude Code and Codex hook instructions that should be visible to agents in a Multi workspace. For example, add a file such as `AGENTS.parts/30-hooks.md` with concise instructions like "after editing this repo, run the install command" or "before committing, run the project test command."
 
-Multi writes the same generated content to both `AGENTS.md` and `CLAUDE.md`, so keep shared hook instructions tool-neutral where possible. If a hook is specific to one tool, label it clearly in the Markdown, for example "Claude Code only" or "Codex only."
+Both tools read the same `AGENTS.md`, so keep shared hook instructions tool-neutral where possible. If a hook is specific to one tool, label it clearly in the Markdown, for example "Claude Code only" or "Codex only."
 
 Root and subrepo instructions are generated independently:
 
@@ -102,5 +99,5 @@ Multi does not manage executable Claude Code or Codex runtime hook configuration
 ## Notes
 
 - The VS Code extension automatically runs this when `AGENTS.parts/*.md` files change
-- Existing `CLAUDE.md` and `AGENTS.md` files are overwritten only when generation is enabled and source content exists
-- If `agentInstructions.enabled` is false, Multi leaves manual `CLAUDE.md` and `AGENTS.md` files alone
+- An existing `AGENTS.md` is overwritten only when generation is enabled and source content exists
+- If `agentInstructions.enabled` is false, Multi leaves manual `AGENTS.md` files alone

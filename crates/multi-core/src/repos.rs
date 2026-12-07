@@ -13,9 +13,12 @@ use crate::settings::normalize_relative_posix;
 pub struct Repository {
     /// Git URL (optional in monorepo mode).
     pub url: Option<String>,
-    /// Identity of the repo: explicit `name` or the last URL segment.
+    /// Label of the repo: explicit `name` or the last URL segment. Also the
+    /// default directory name. Commands identify a repo by `relative_path`;
+    /// `name` is what they print.
     pub name: String,
-    /// Workspace-relative on-disk location (`path`, defaults to `name`).
+    /// Workspace-relative on-disk location (`path`, defaults to `name`). This
+    /// is the repo's identity inside the workspace.
     pub relative_path: String,
     /// Absolute on-disk location.
     pub path: PathBuf,

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 use crate::git::{
-    check_all_on_same_branch, check_all_repos_are_clean, create_and_switch_branch, describe_head,
-    expected_branch_description, expected_branch_for_repo,
+    check_all_on_same_branch, check_all_repos_are_clean, create_and_switch_branch,
+    current_branch_name, describe_head, expected_branch_description, expected_branch_for_repo,
 };
 use crate::paths::Paths;
 use crate::repos::load_repos;
@@ -20,8 +20,11 @@ pub struct BranchReportLine {
 }
 
 impl BranchReportLine {
+    /// A present repo on its expected branch, or one with nothing expected
+    /// of it (the root is detached and the repo has no fixed branch).
     pub fn matches(&self) -> bool {
-        self.is_root || (self.branch.is_some() && self.branch == self.expected)
+        self.is_root
+            || (self.branch.is_some() && (self.expected.is_none() || self.branch == self.expected))
     }
 }
 
@@ -30,27 +33,22 @@ impl BranchReportLine {
 /// Read-only: works with dirty trees, mismatched branches, detached HEADs and
 /// sub-repos that have not been synced yet (reported with `branch: None`).
 pub fn collect_branch_report(paths: &Paths) -> Result<Vec<BranchReportLine>> {
-    let root_branch = describe_head(&paths.root_dir)?;
+    let root_head = describe_head(&paths.root_dir)?;
+    let root_branch = current_branch_name(&paths.root_dir)?;
     let mut lines = vec![BranchReportLine {
         name: format!("{} (root)", paths.root_name()),
-        branch: Some(root_branch.clone()),
-        expected: Some(root_branch.clone()),
+        branch: Some(root_head.clone()),
+        expected: Some(root_head),
         is_root: true,
     }];
     if paths.settings()?.is_monorepo() {
         return Ok(lines);
     }
     for repo in load_repos(paths)? {
-        let expected = expected_branch_for_repo(&repo, Some(&root_branch));
-        let branch = describe_head(&repo.path).ok();
-        let expected = match &branch {
-            None => None,
-            Some(_) => expected,
-        };
         lines.push(BranchReportLine {
             name: repo.name.clone(),
-            branch,
-            expected: expected.or_else(|| expected_branch_for_repo(&repo, Some(&root_branch))),
+            branch: describe_head(&repo.path).ok(),
+            expected: expected_branch_for_repo(&repo, root_branch.as_deref()),
             is_root: false,
         });
     }
@@ -60,8 +58,12 @@ pub fn collect_branch_report(paths: &Paths) -> Result<Vec<BranchReportLine>> {
 /// Log the branch report. Returns `true` when every repo is present and on
 /// its expected branch.
 pub fn report_branches(paths: &Paths) -> Result<bool> {
-    let root_branch = describe_head(&paths.root_dir)?;
-    log::info!("{} (root): {root_branch}", paths.root_name());
+    log::info!(
+        "{} (root): {}",
+        paths.root_name(),
+        describe_head(&paths.root_dir)?
+    );
+    let root_branch = current_branch_name(&paths.root_dir)?;
     if paths.settings()?.is_monorepo() {
         return Ok(true);
     }
@@ -75,13 +77,17 @@ pub fn report_branches(paths: &Paths) -> Result<bool> {
                 continue;
             }
         };
-        let expected = expected_branch_for_repo(&repo, Some(&root_branch));
-        if Some(&branch) == expected.as_ref() {
-            log::info!("{}: {branch}", repo.name);
-        } else {
-            all_match = false;
-            let expectation = expected_branch_description(&repo, Some(&root_branch));
-            log::warn!("{}: {branch} (expected {expectation})", repo.name);
+        match expected_branch_for_repo(&repo, root_branch.as_deref()) {
+            Some(expected) if branch == expected => log::info!("{}: {branch}", repo.name),
+            Some(_) => {
+                all_match = false;
+                let expectation = expected_branch_description(&repo, root_branch.as_deref());
+                log::warn!("{}: {branch} (expected {expectation})", repo.name);
+            }
+            None => log::info!(
+                "{}: {branch} (no expected branch while the root is detached)",
+                repo.name
+            ),
         }
     }
     Ok(all_match)

@@ -43,7 +43,7 @@ Files committed to the workspace repo are independent of the selected set: the m
 | Subcommand | Description |
 |------------|-------------|
 | [sync vscode](sync-vscode.md) | Merge VS Code configuration files |
-| [sync agents](sync-agents.md) | Generate AGENTS.md and CLAUDE.md from AGENTS.parts/*.md |
+| [sync agents](sync-agents.md) | Generate AGENTS.md from AGENTS.parts/*.md |
 | [sync github](sync-github.md) | Sync root GitHub Actions workflows for monorepo workspaces |
 
 ## Examples

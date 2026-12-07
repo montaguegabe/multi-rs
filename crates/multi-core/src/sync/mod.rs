@@ -15,7 +15,7 @@ use crate::doctor::find_nested_git_repos_in_monorepo;
 use crate::error::Result;
 use crate::fsx;
 use crate::git::{
-    expected_branch_for_repo, get_current_branch, git_output, run_git, stderr_string,
+    current_branch_name, expected_branch_for_repo, git_output, run_git, stderr_string,
 };
 use crate::hooks::install_hooks;
 use crate::ignore_files::{
@@ -24,15 +24,13 @@ use crate::ignore_files::{
 use crate::paths::Paths;
 use crate::registry::{lookup_repo, register_repo};
 use crate::repos::{load_repos, Repository};
-use crate::settings::Settings;
 
 fn try_symlink_repo(
     repo: &Repository,
     paths: &Paths,
-    settings: &Settings,
     expected_branch: Option<&str>,
 ) -> Result<bool> {
-    if !settings.allow_symlinks() || !repo.allow_symlink {
+    if !repo.allow_symlink {
         return Ok(false);
     }
     let Some(url) = &repo.url else {
@@ -162,13 +160,17 @@ fn clone_repo(repo: &Repository, root_dir: &Path, expected_branch: Option<&str>)
 /// Clone (or symlink) every repository that is missing on disk and refresh
 /// the managed `.gitignore` / `.ignore` entries.
 pub fn clone_repos(paths: &Paths, ensure_on_same_branch: bool) -> Result<()> {
-    let settings = paths.settings()?;
     let repos = load_repos(paths)?;
 
     let current_branch = if ensure_on_same_branch {
-        let branch = get_current_branch(&paths.root_dir)?;
-        log::info!("Current branch: {branch}");
-        Some(branch)
+        let branch = current_branch_name(&paths.root_dir)?;
+        match &branch {
+            Some(branch) => log::info!("Current branch: {branch}"),
+            None => {
+                log::info!("Root is on a detached HEAD; new clones stay on their default branch")
+            }
+        }
+        branch
     } else {
         None
     };
@@ -182,7 +184,7 @@ pub fn clone_repos(paths: &Paths, ensure_on_same_branch: bool) -> Result<()> {
             }
             continue;
         }
-        if try_symlink_repo(repo, paths, &settings, expected_branch.as_deref())? {
+        if try_symlink_repo(repo, paths, expected_branch.as_deref())? {
             continue;
         }
         clone_repo(repo, &paths.root_dir, expected_branch.as_deref())?;

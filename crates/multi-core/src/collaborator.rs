@@ -1,135 +1,24 @@
 //! `multi collaborator`: manage GitHub collaborators across every GitHub
 //! repository in the workspace, via the `gh` CLI.
 
-use std::path::PathBuf;
 use std::process::Command;
 
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::fsx;
 use crate::git::{git_output, stdout_string};
 use crate::paths::Paths;
 use crate::prompt::{confirm, prompt};
 use crate::repo_urls::parse_github_repo_slug;
 use crate::repos::load_repos;
 
-const RECENT_GITHUB_USERS_VERSION: u64 = 1;
-const MAX_RECENT_GITHUB_USERS: usize = 50;
-
-pub fn recent_github_users_file() -> PathBuf {
-    fsx::multi_home_dir().join("recent-github-users.json")
-}
-
-fn dedupe_usernames(usernames: impl IntoIterator<Item = String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    let mut unique = Vec::new();
-    for username in usernames {
-        let normalized = username.trim().to_string();
-        if normalized.is_empty() {
-            continue;
-        }
-        if seen.insert(normalized.to_lowercase()) {
-            unique.push(normalized);
-        }
-    }
-    unique
-}
-
-pub fn load_recent_github_usernames() -> Vec<String> {
-    let path = recent_github_users_file();
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
-        Err(err) => {
-            log::warn!("Failed to load recent GitHub usernames: {err}");
-            return Vec::new();
-        }
-    };
-    let data: Value = match serde_json::from_str(&text) {
-        Ok(data) => data,
-        Err(err) => {
-            log::warn!("Failed to load recent GitHub usernames: {err}");
-            return Vec::new();
-        }
-    };
-    let users = match data {
-        Value::Object(map) => map
-            .get("users")
-            .cloned()
-            .unwrap_or(Value::Array(Vec::new())),
-        Value::Array(_) => data,
-        _ => {
-            log::warn!("Invalid recent GitHub usernames format, resetting");
-            return Vec::new();
-        }
-    };
-    let Value::Array(users) = users else {
-        log::warn!("Invalid recent GitHub usernames list, resetting");
-        return Vec::new();
-    };
-    dedupe_usernames(
-        users
-            .into_iter()
-            .filter_map(|u| u.as_str().map(str::to_string)),
-    )
-}
-
-fn save_recent_github_usernames(usernames: Vec<String>) {
-    let users: Vec<String> = dedupe_usernames(usernames)
-        .into_iter()
-        .take(MAX_RECENT_GITHUB_USERS)
-        .collect();
-    let data = json!({"version": RECENT_GITHUB_USERS_VERSION, "users": users});
-    let mut text = serde_json::to_string_pretty(&data).unwrap_or_default();
-    text.push('\n');
-    if let Err(err) = fsx::write(&recent_github_users_file(), text) {
-        log::warn!("Failed to save recent GitHub usernames: {err}");
-    }
-}
-
-fn record_recent_github_username(username: &str) {
-    let normalized = username.trim();
-    if normalized.is_empty() {
-        return;
-    }
-    let mut users = vec![normalized.to_string()];
-    users.extend(
-        load_recent_github_usernames()
-            .into_iter()
-            .filter(|u| u.to_lowercase() != normalized.to_lowercase()),
-    );
-    save_recent_github_usernames(users);
-}
-
-/// Ask for a GitHub username, offering recent ones as a numbered list.
+/// Ask for a GitHub username until a non-empty one is entered.
 pub fn prompt_for_github_username() -> Result<String> {
-    let recent = load_recent_github_usernames();
-    if recent.is_empty() {
-        loop {
-            let username = prompt("GitHub username")?;
-            if !username.is_empty() {
-                return Ok(username);
-            }
-        }
-    }
-    println!("Recent GitHub users:");
-    for (index, username) in recent.iter().enumerate() {
-        println!("{}. {username}", index + 1);
-    }
     loop {
-        let selected = prompt("Select a GitHub username by number, or type a username")?;
-        if let Ok(number) = selected.parse::<usize>() {
-            if number >= 1 && number <= recent.len() {
-                return Ok(recent[number - 1].clone());
-            }
-            println!("Choose a number from 1 to {}.", recent.len());
-            continue;
+        let username = prompt("GitHub username")?;
+        if !username.is_empty() {
+            return Ok(username);
         }
-        if !selected.is_empty() {
-            return Ok(selected);
-        }
-        println!("Enter a GitHub username or choose a number.");
     }
 }
 
@@ -308,8 +197,6 @@ pub fn manage_collaborator(
             return Err(Error::Other("Operation cancelled.".to_string()));
         }
     }
-    record_recent_github_username(username);
-
     let mut failures: Vec<(String, String)> = Vec::new();
     for (_, slug) in &targets {
         let endpoint = format!("repos/{slug}/collaborators/{username}");
@@ -432,20 +319,4 @@ pub fn accept_collaborator_invitations(paths: &Paths, yes: bool) -> Result<()> {
     }
     log::info!("✅ Accepted repository invitations for all workspace repos");
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dedupes_case_insensitively() {
-        let users = dedupe_usernames(vec![
-            " Octocat ".into(),
-            "octocat".into(),
-            "".into(),
-            "hub".into(),
-        ]);
-        assert_eq!(users, vec!["Octocat".to_string(), "hub".to_string()]);
-    }
 }

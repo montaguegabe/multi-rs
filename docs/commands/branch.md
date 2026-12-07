@@ -19,7 +19,7 @@ It is **read-only** and intentionally has none of the preconditions of the mutat
 
 - Working trees may be **dirty** (uncommitted changes are fine)
 - Repositories may be on **different branches** — mismatches are reported instead of blocking
-- **Detached HEAD** states (common in git worktrees) are reported as `(detached at <short-sha>)` instead of failing
+- **Detached HEAD** states (common in git worktrees) are reported as `(detached at <short-sha>)` instead of failing. A detached sub-repo never matches its expected branch; a detached **root** expects nothing of sub-repos without a `fixedBranch`, so only fixed-branch repos are checked
 - Works in linked worktrees created by `multi worktree add`, where `.git` is a file
 - Sub-repos listed in `multi.json` that have **not been synced yet** (directory missing or not a git repository) are reported as ``(missing — run `multi sync`)`` and the report continues through the remaining repos
 

@@ -88,7 +88,9 @@ pub fn run_git_with_input(
 }
 
 /// Branch a sub-repo should be on: `fixedBranch` wins, otherwise the
-/// workspace branch. This is the single fixed-branch invariant.
+/// workspace branch. `None` when there is nothing to expect: the root is on
+/// a detached HEAD and the repo has no fixed branch. This is the single
+/// fixed-branch invariant.
 pub fn expected_branch_for_repo(
     repo: &Repository,
     workspace_branch: Option<&str>,
@@ -105,7 +107,10 @@ pub fn repo_uses_fixed_branch(repo: &Repository) -> bool {
 pub fn expected_branch_description(repo: &Repository, workspace_branch: Option<&str>) -> String {
     match &repo.fixed_branch {
         Some(fixed) => format!("fixed branch {fixed}"),
-        None => format!("root branch {}", workspace_branch.unwrap_or("HEAD")),
+        None => match workspace_branch {
+            Some(branch) => format!("root branch {branch}"),
+            None => "no particular branch (the root is on a detached HEAD)".to_string(),
+        },
     }
 }
 
@@ -163,6 +168,12 @@ fn symbolic_branch(repo_path: &Path) -> Result<Option<String>> {
     )))
 }
 
+/// Current branch name, or `None` on a detached HEAD.
+pub fn current_branch_name(repo_path: &Path) -> Result<Option<String>> {
+    require_git_repo(repo_path)?;
+    symbolic_branch(repo_path)
+}
+
 /// Current branch name, or `HEAD` when detached.
 pub fn get_current_branch(repo_path: &Path) -> Result<String> {
     require_git_repo(repo_path)?;
@@ -183,15 +194,19 @@ pub fn describe_head(repo_path: &Path) -> Result<String> {
 /// Validate that every cloned sub-repo is on its expected branch.
 ///
 /// Read-only: dirty trees are fine. Repos not cloned into this workspace are
-/// skipped. Detached HEADs never match an expected branch name.
+/// skipped. A detached sub-repo never matches an expected branch name. When
+/// the root itself is detached (a worktree at a commit, a bisect), repos
+/// without a fixed branch have nothing to match and are not checked.
 pub fn check_all_on_same_branch(paths: &Paths, raise_error: bool) -> Result<bool> {
-    let root_branch = describe_head(&paths.root_dir)?;
+    let root_branch = current_branch_name(&paths.root_dir)?;
     for repo in load_cloned_repos(paths)? {
+        let Some(expected) = expected_branch_for_repo(&repo, root_branch.as_deref()) else {
+            continue;
+        };
         let branch = describe_head(&repo.path)?;
-        let expected = expected_branch_for_repo(&repo, Some(&root_branch));
-        if Some(&branch) != expected.as_ref() {
+        if branch != expected {
             if raise_error {
-                let expectation = expected_branch_description(&repo, Some(&root_branch));
+                let expectation = expected_branch_description(&repo, root_branch.as_deref());
                 return Err(Error::Git(format!(
                     "Repository {} is not on the expected branch. Please fix. {}: {branch}, Expected: {expectation}",
                     repo.name, repo.name

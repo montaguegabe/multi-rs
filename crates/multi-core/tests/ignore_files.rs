@@ -105,10 +105,10 @@ fn generated_files_block_includes_agent_outputs_when_enabled() {
     update_gitignore_with_generated_files(&Paths::discover(&workspace, None).unwrap()).unwrap();
 
     let root = read(&workspace.join(".gitignore"));
-    assert!(root.contains("CLAUDE.md") && root.contains("AGENTS.md"));
+    assert!(!root.contains("CLAUDE.md") && root.contains("AGENTS.md"));
     assert!(!repo_a.join(".gitignore").exists());
     let b = read(&repo_b.join(".gitignore"));
-    assert!(b.contains("CLAUDE.md") && b.contains("AGENTS.md"));
+    assert!(!b.contains("CLAUDE.md") && b.contains("AGENTS.md"));
 }
 
 #[test]

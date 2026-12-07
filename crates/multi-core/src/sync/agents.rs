@@ -1,4 +1,5 @@
-//! Generate `AGENTS.md` and `CLAUDE.md` from `AGENTS.parts/*.md`.
+//! Generate `AGENTS.md` from `AGENTS.parts/*.md`. Codex and Claude Code both
+//! read `AGENTS.md`; the `CLAUDE.md` copy earlier versions wrote is removed.
 
 use std::path::Path;
 
@@ -85,12 +86,34 @@ pub fn generate_agents_files(repo_dir: &Path, paths: &Paths, is_root: bool) -> R
         log::debug!("No AGENTS parts found at {}", repo_dir.display());
         return Ok(());
     }
-    fsx::write(&repo_dir.join("AGENTS.md"), &content)?;
-    fsx::write(&repo_dir.join("CLAUDE.md"), &content)?;
-    log::info!(
-        "✅ Generated AGENTS.md and CLAUDE.md at {}",
-        repo_dir.display()
-    );
+    let agents_path = repo_dir.join("AGENTS.md");
+    let previous = fsx::read_optional(&agents_path)?;
+    fsx::write(&agents_path, &content)?;
+    remove_generated_claude_copy(repo_dir, &content, previous.as_deref())?;
+    log::info!("✅ Generated AGENTS.md at {}", repo_dir.display());
+    Ok(())
+}
+
+/// Earlier versions wrote the generated content to `CLAUDE.md` as well.
+/// Claude Code reads `AGENTS.md` now, so a `CLAUDE.md` that is still one of
+/// those copies is removed. A symlink or any other content is left alone.
+fn remove_generated_claude_copy(
+    repo_dir: &Path,
+    content: &str,
+    previous: Option<&str>,
+) -> Result<()> {
+    let claude_path = repo_dir.join("CLAUDE.md");
+    if fsx::is_symlink(&claude_path) || !claude_path.is_file() {
+        return Ok(());
+    }
+    let text = fsx::read_to_string(&claude_path)?;
+    if text == content || Some(text.as_str()) == previous {
+        fsx::remove_file(&claude_path)?;
+        log::info!(
+            "🗑️ Removed the generated CLAUDE.md copy at {}: agents read AGENTS.md",
+            repo_dir.display()
+        );
+    }
     Ok(())
 }
 

@@ -13,7 +13,6 @@ pub const DEFAULT_AGENTS_PARTS_DIR: &str = "AGENTS.parts";
 fn default_settings() -> Value {
     json!({
         "monoRepo": false,
-        "allowSymlinks": false,
         "agentInstructions": {
             "enabled": false,
             "partsDir": DEFAULT_AGENTS_PARTS_DIR,
@@ -71,12 +70,6 @@ impl Settings {
 
     pub fn is_monorepo(&self) -> bool {
         self.get("monoRepo")
-            .and_then(Value::as_bool)
-            .unwrap_or(false)
-    }
-
-    pub fn allow_symlinks(&self) -> bool {
-        self.get("allowSymlinks")
             .and_then(Value::as_bool)
             .unwrap_or(false)
     }

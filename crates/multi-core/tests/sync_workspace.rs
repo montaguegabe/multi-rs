@@ -75,6 +75,32 @@ fn sync_initializes_root_git_repo_and_readme() {
 }
 
 #[test]
+fn generated_claude_copies_are_removed_but_symlinks_and_own_content_kept() {
+    let ws = workspace();
+    ws.update_multi_json(|config| {
+        config.insert("agentInstructions".into(), json!({"enabled": true}));
+    });
+    write(&ws.repo(0).join("AGENTS.parts/a.md"), "Repo0 guidance\n");
+    // An earlier multi wrote this copy next to AGENTS.md.
+    write(&ws.repo(0).join("CLAUDE.md"), "Repo0 guidance\n");
+    write(&ws.repo(1).join("AGENTS.parts/a.md"), "Repo1 guidance\n");
+    std::os::unix::fs::symlink("AGENTS.md", ws.repo(1).join("CLAUDE.md")).unwrap();
+    write(&ws.root.join("AGENTS.parts/a.md"), "Root guidance\n");
+    write(&ws.root.join("CLAUDE.md"), "Hand-written Claude notes\n");
+
+    sync_no_branch(&ws.root, None);
+
+    assert!(!ws.repo(0).join("CLAUDE.md").exists(), "stale copy removed");
+    assert!(ws.repo(1).join("CLAUDE.md").is_symlink(), "symlink kept");
+    assert_eq!(read(&ws.repo(1).join("CLAUDE.md")), "Repo1 guidance\n");
+    assert_eq!(
+        read(&ws.root.join("CLAUDE.md")),
+        "Hand-written Claude notes\n",
+        "unrelated content kept"
+    );
+}
+
+#[test]
 fn install_sets_filter_repos() {
     setup();
     let tmp = tempfile::tempdir().unwrap();
@@ -162,10 +188,13 @@ fn agents_generation_is_opt_in() {
         root_agents,
         "This workspace contains multiple repositories:\n\n- `repo0`: Backend API\n\nRoot part A\n\nRoot part B\n"
     );
-    assert_eq!(read(&ws.root.join("CLAUDE.md")), root_agents);
+    assert!(
+        !ws.root.join("CLAUDE.md").exists(),
+        "only AGENTS.md is generated"
+    );
     assert_eq!(read(&ws.repo(0).join("AGENTS.md")), "Repo0 guidance\n");
     assert!(!ws.repo(1).join("AGENTS.md").exists());
-    assert!(read(&ws.root.join(".gitignore")).contains("CLAUDE.md"));
+    assert!(!read(&ws.root.join(".gitignore")).contains("CLAUDE.md"));
     assert!(read(&ws.repo(0).join(".gitignore")).contains("AGENTS.md"));
     assert!(
         !ws.repo(1).join(".gitignore").exists()
@@ -264,7 +293,7 @@ fn symlinks_reuse_registered_clones_when_enabled() {
     let root = tmp.path().join("ws");
     write(
         &root.join("multi.json"),
-        &json!({"allowSymlinks": true, "repos": [{"url": remote.to_str().unwrap(), "name": "shared", "allowSymlink": true}]}).to_string(),
+        &json!({"repos": [{"url": remote.to_str().unwrap(), "name": "shared", "allowSymlink": true}]}).to_string(),
     );
     sync_no_branch(&root, None);
     let link = root.join("shared");

@@ -276,12 +276,13 @@ fn warn_on_subrepo_submodules(report: &mut DoctorReport, paths: &Paths, repos: &
     }
 }
 
-/// Declared repos whose directory fails `present`, by name, sorted.
+/// Declared repos whose directory fails `present`, by workspace-relative
+/// path, sorted.
 fn missing_repos(repos: &[Repository], present: impl Fn(&Path) -> bool) -> Vec<&str> {
     let mut missing: Vec<&str> = repos
         .iter()
         .filter(|repo| !present(&repo.path))
-        .map(|repo| repo.name.as_str())
+        .map(|repo| repo.relative_path.as_str())
         .collect();
     missing.sort();
     missing

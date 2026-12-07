@@ -188,8 +188,10 @@ fn checkout_subrepos(
     allow_create: bool,
     base_ref: &str,
 ) -> Result<()> {
-    let source_by_name: HashMap<&str, &Repository> =
-        source_repos.iter().map(|r| (r.name.as_str(), r)).collect();
+    let source_by_path: HashMap<&str, &Repository> = source_repos
+        .iter()
+        .map(|r| (r.relative_path.as_str(), r))
+        .collect();
     for repo in destination_repos {
         let repo_branch = expected_branch_for_repo(repo, Some(branch_name))
             .expect("workspace branch is always set");
@@ -197,7 +199,7 @@ fn checkout_subrepos(
             create_and_switch_branch(&repo.path, &repo_branch, allow_create)?;
             continue;
         }
-        if let Some(source_repo) = source_by_name.get(repo.name.as_str()) {
+        if let Some(source_repo) = source_by_path.get(repo.relative_path.as_str()) {
             if base_ref != "HEAD" && !check_branch_existence(&repo.path, &repo_branch)?.0 {
                 let source_path = source_repo.path.display().to_string();
                 let fetched =

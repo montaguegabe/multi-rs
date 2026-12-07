@@ -62,6 +62,32 @@ fn detached_head_is_described_and_never_matches() {
 }
 
 #[test]
+fn detached_root_expects_nothing_of_free_repos_but_keeps_fixed_branches() {
+    let ws = workspace();
+    git(&ws.root, &["checkout", "-q", "--detach"]);
+    assert!(report_branches(&ws.paths()).unwrap());
+    assert!(check_all_on_same_branch(&ws.paths(), true).unwrap());
+    run_git_in_all_repos(&ws.paths(), &["status".to_string(), "--short".to_string()]).unwrap();
+    let report = collect_branch_report(&ws.paths()).unwrap();
+    assert!(report[0]
+        .branch
+        .as_deref()
+        .unwrap()
+        .starts_with("(detached at"));
+    assert_eq!(report[1].expected, None);
+    assert!(report[1].matches());
+
+    ws.update_multi_json(|config| {
+        config["repos"][1]["fixedBranch"] = json!("stable");
+    });
+    assert!(!report_branches(&ws.paths()).unwrap());
+    let err = check_all_on_same_branch(&ws.paths(), true)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("fixed branch stable"), "{err}");
+}
+
+#[test]
 fn report_continues_past_missing_and_non_git_repos() {
     let ws = workspace();
     std::fs::remove_dir_all(ws.repo(1)).unwrap();
