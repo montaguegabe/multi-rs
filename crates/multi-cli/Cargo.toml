@@ -6,13 +6,16 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["git", "workspace", "monorepo", "vscode", "cursor"]
+categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]
 name = "multi"
 path = "src/main.rs"
 
 [dependencies]
-multi-core = { path = "../multi-core" }
+multi-core = { path = "../multi-core", version = "4.0.0" }
 clap.workspace = true
 log.workspace = true
 serde_json.workspace = true
