@@ -1,0 +1,47 @@
+[project]
+site_name = "Multi Documentation"
+site_description = "Work with VS Code/Cursor on multiple Git repos at once"
+site_url = "https://multi.bighelp.ai"
+site_author = "Gabe Montague"
+copyright = "&copy; 2025 Gabe Montague"
+extra_css = ["stylesheets/extra.css"]
+repo_url = "https://github.com/montaguegabe/multi-rs"
+
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting Started" = "getting-started.md" },
+  { "Commands" = [
+    "commands/index.md",
+    { "init" = "commands/init.md" },
+    { "sync" = "commands/sync.md" },
+    { "sync vscode" = "commands/sync-vscode.md" },
+    { "sync agents" = "commands/sync-agents.md" },
+    { "sync github" = "commands/sync-github.md" },
+    { "branch" = "commands/branch.md" },
+    { "set-branch" = "commands/set-branch.md" },
+    { "git" = "commands/git.md" },
+    { "hooks" = "commands/hooks.md" },
+    { "skills" = "commands/skills.md" },
+    { "doctor" = "commands/doctor.md" }
+  ]},
+  { "Configuration" = "configuration.md" },
+  { "Contributing" = "contributing.md" },
+  { "VS Code Extension" = "extension.md" },
+  { "Claude Code Skill" = "claude-code.md" }
+]
+
+[project.theme]
+variant = "modern"
+logo = "assets/logo.svg"
+features = [
+  "navigation.instant",
+  "navigation.expand",
+  "navigation.path",
+  "navigation.indexes",
+  "content.code.copy"
+]
+
+[project.theme.palette]
+primary = "custom"
+accent = "custom"
