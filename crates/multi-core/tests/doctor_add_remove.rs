@@ -92,6 +92,92 @@ fn doctor_detects_and_fixes_tracked_subrepos() {
 }
 
 #[test]
+fn doctor_detects_and_fixes_gitlinked_subrepos() {
+    let ws = workspace();
+    // `git add .` in the root records a nested repository as a gitlink.
+    git(&ws.root, &["add", "-f", "repo1"]);
+    commit_all(&ws.root, "embed repo1");
+    assert!(git(&ws.root, &["ls-files", "--stage", "repo1"]).starts_with("160000"));
+
+    let report = run_doctor_checks(&ws.root, &NO_REMOTES);
+    assert!(
+        report.warnings.iter().any(|w| w
+            .contains("tracked in the workspace git index (they should be .gitignored): repo1")),
+        "{report:?}"
+    );
+    assert!(
+        !report.warnings.iter().any(|w| w.contains("submodules")),
+        "a plain gitlink is not a submodule: {report:?}"
+    );
+
+    assert_eq!(
+        run_doctor_fixes(&ws.root).unwrap(),
+        vec!["repo1".to_string()]
+    );
+    assert!(git(&ws.root, &["ls-files", "--stage", "repo1"]).is_empty());
+    assert!(
+        ws.repo(1).join(".git").exists(),
+        "the nested repo stays on disk"
+    );
+}
+
+#[test]
+fn doctor_looks_up_repos_at_their_configured_path() {
+    let ws = workspace();
+    let nested = ws.root.join("services/repo1");
+    std::fs::create_dir_all(nested.parent().unwrap()).unwrap();
+    std::fs::rename(ws.repo(1), &nested).unwrap();
+    ws.update_multi_json(|config| {
+        config["repos"][1]["path"] = json!("services/repo1");
+    });
+
+    let report = run_doctor_checks(&ws.root, &NO_REMOTES);
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.contains("not found on disk")),
+        "{report:?}"
+    );
+    assert!(
+        !report
+            .warnings
+            .iter()
+            .any(|w| w.contains("not declared in multi.json")),
+        "{report:?}"
+    );
+
+    // Tracked files are matched by path too, and --fix removes that path.
+    write(&nested.join("tracked.txt"), "x");
+    std::fs::rename(nested.join(".git"), nested.join(".git-hidden")).unwrap();
+    git(&ws.root, &["add", "-f", "services/repo1/tracked.txt"]);
+    commit_all(&ws.root, "track nested file");
+    std::fs::rename(nested.join(".git-hidden"), nested.join(".git")).unwrap();
+    let report = run_doctor_checks(&ws.root, &NO_REMOTES);
+    assert!(
+        report.warnings.iter().any(|w| w.contains(
+            "tracked in the workspace git index (they should be .gitignored): services/repo1"
+        )),
+        "{report:?}"
+    );
+    assert_eq!(
+        run_doctor_fixes(&ws.root).unwrap(),
+        vec!["services/repo1".to_string()]
+    );
+    assert!(git(&ws.root, &["ls-files", "services/repo1"]).is_empty());
+
+    std::fs::remove_dir_all(&nested).unwrap();
+    let report = run_doctor_checks(&ws.root, &NO_REMOTES);
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("not found on disk: repo1")),
+        "{report:?}"
+    );
+}
+
+#[test]
 fn doctor_monorepo_warns_on_nested_git_and_missing_url_in_standard_mode() {
     let ws = workspace();
     ws.update_multi_json(|config| {
@@ -191,6 +277,41 @@ fn add_and_remove_repo_round_trip() {
     assert!(!read(&root.join(".gitignore")).lines().any(|l| l == "/cli/"));
     assert!(!read(&root.join(".ignore")).lines().any(|l| l == "!/cli/"));
     assert!(remove_repo(&root, "cli", &RemoveOptions::default()).is_err());
+
+    // Removing the last repos leaves a valid, empty workspace.
+    remove_repo(&root, "repo0", &RemoveOptions::default()).unwrap();
+    remove_repo(&root, "repo1", &RemoveOptions::default()).unwrap();
+    let config =
+        serde_json::from_str::<serde_json::Value>(&read(&root.join("multi.json"))).unwrap();
+    assert!(config["repos"].as_array().unwrap().is_empty());
+    assert!(!read(&root.join(".gitignore"))
+        .lines()
+        .any(|l| l == "/repo0/"));
+}
+
+#[test]
+fn add_fails_when_the_remote_default_branch_differs_from_the_workspace() {
+    setup();
+    let scratch = tempfile::tempdir().unwrap();
+    let remote = create_remote(scratch.path(), "other-branch", &["develop"]);
+    git(&remote, &["symbolic-ref", "HEAD", "refs/heads/develop"]);
+    git(&remote, &["branch", "-D", "main"]);
+    let ws = workspace();
+
+    let err = add_repo(&ws.root, remote.to_str().unwrap(), None)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("on branch 'develop'"), "{err}");
+    assert!(err.contains("\"fixedBranch\": \"develop\""), "{err}");
+    // The repo was added and cloned; only the branch needs attention.
+    assert!(ws.root.join("other-branch/.git").exists());
+    assert_eq!(current_branch(&ws.root.join("other-branch")), "develop");
+
+    ws.update_multi_json(|config| {
+        config["repos"][2]["fixedBranch"] = json!("develop");
+    });
+    let report = run_doctor_checks(&ws.root, &NO_REMOTES);
+    assert!(report.errors.is_empty(), "{report:?}");
 }
 
 #[test]

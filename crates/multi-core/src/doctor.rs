@@ -62,7 +62,8 @@ pub fn find_nested_git_repos_in_monorepo(paths: &Paths) -> Result<Vec<String>> {
     Ok(nested)
 }
 
-/// Immediate subdirectories of `root_dir` that are git repositories.
+/// Immediate subdirectories of `root_dir` that are git working trees
+/// (including linked worktrees, whose `.git` is a file).
 pub fn find_git_repos_on_disk(root_dir: &Path) -> BTreeSet<String> {
     let mut result = BTreeSet::new();
     let Ok(entries) = std::fs::read_dir(root_dir) else {
@@ -71,14 +72,18 @@ pub fn find_git_repos_on_disk(root_dir: &Path) -> BTreeSet<String> {
     for entry in entries.flatten() {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        if path.is_dir() && !name.starts_with('.') && path.join(".git").is_dir() {
+        if path.is_dir() && !name.starts_with('.') && is_git_repo_root(&path) {
             result.insert(name);
         }
     }
     result
 }
 
-/// Sub-repos that have files tracked in the workspace git index.
+/// Workspace-relative paths of sub-repos that appear in the workspace git
+/// index: as regular files inside the repo directory, or as the gitlink
+/// (mode 160000) that `git add .` records for a nested repository. Submodules
+/// are gitlinks too; callers that report them separately subtract
+/// [`find_subrepo_submodules`].
 pub fn find_tracked_subrepos(root_dir: &Path, repos: &[Repository]) -> Vec<String> {
     let Ok(output) = git_output(root_dir, &["ls-files", "--stage"]) else {
         return Vec::new();
@@ -89,20 +94,28 @@ pub fn find_tracked_subrepos(root_dir: &Path, repos: &[Repository]) -> Vec<Strin
     let mut tracked = BTreeSet::new();
     for line in String::from_utf8_lossy(&output.stdout).lines() {
         // "<mode> <object> <stage>\t<path>"
-        let Some((meta, path)) = line.split_once('\t') else {
+        let Some((_, path)) = line.split_once('\t') else {
             continue;
         };
-        let mode = meta.split_whitespace().next().unwrap_or("");
-        for repo in repos {
-            if path == repo.name || path.starts_with(&format!("{}/", repo.name)) {
-                if mode != "160000" {
-                    tracked.insert(repo.name.clone());
-                }
-                break;
-            }
+        if let Some(repo) = repos.iter().find(|repo| {
+            path == repo.relative_path || path.starts_with(&format!("{}/", repo.relative_path))
+        }) {
+            tracked.insert(repo.relative_path.clone());
         }
     }
     tracked.into_iter().collect()
+}
+
+/// Tracked sub-repos that are not registered submodules: the ones
+/// `git rm -r --cached` alone repairs.
+fn tracked_non_submodule_subrepos(root_dir: &Path, repos: &[Repository]) -> Vec<String> {
+    let submodules: BTreeSet<String> = find_subrepo_submodules(root_dir, repos)
+        .into_iter()
+        .collect();
+    find_tracked_subrepos(root_dir, repos)
+        .into_iter()
+        .filter(|path| !submodules.contains(path))
+        .collect()
 }
 
 /// Sub-repos registered as git submodules in the workspace.
@@ -129,8 +142,8 @@ pub fn find_subrepo_submodules(root_dir: &Path, repos: &[Repository]) -> Vec<Str
         .collect();
     let mut result: Vec<String> = repos
         .iter()
-        .filter(|repo| submodule_paths.contains(&repo.name))
-        .map(|repo| repo.name.clone())
+        .filter(|repo| submodule_paths.contains(&repo.relative_path))
+        .map(|repo| repo.relative_path.clone())
         .collect();
     result.sort();
     result
@@ -241,10 +254,10 @@ fn warn_on_tracked_subrepos(
     if !is_git_repo_root(&paths.root_dir) || is_monorepo {
         return;
     }
-    let tracked = find_tracked_subrepos(&paths.root_dir, repos);
+    let tracked = tracked_non_submodule_subrepos(&paths.root_dir, repos);
     if !tracked.is_empty() {
         report.warnings.push(format!(
-            "Sub-repos are tracked in the workspace git index (they should be .gitignored): {}. Add them to .gitignore and remove from the index with `git rm -r --cached <repo>`.",
+            "Sub-repos are tracked in the workspace git index (they should be .gitignored): {}. Remove them from the index with `git rm -r --cached <repo>` or run `multi doctor --fix`.",
             tracked.join(", ")
         ));
     }
@@ -263,13 +276,29 @@ fn warn_on_subrepo_submodules(report: &mut DoctorReport, paths: &Paths, repos: &
     }
 }
 
+/// Declared repos whose directory fails `present`, by name, sorted.
+fn missing_repos(repos: &[Repository], present: impl Fn(&Path) -> bool) -> Vec<&str> {
+    let mut missing: Vec<&str> = repos
+        .iter()
+        .filter(|repo| !present(&repo.path))
+        .map(|repo| repo.name.as_str())
+        .collect();
+    missing.sort();
+    missing
+}
+
 fn warn_on_repo_disk_mismatches(
     report: &mut DoctorReport,
     paths: &Paths,
     repos: &[Repository],
     is_monorepo: bool,
 ) {
-    let declared: BTreeSet<String> = repos.iter().map(|repo| repo.name.clone()).collect();
+    // Repos are looked up at their configured `path`; only a top-level
+    // directory can be an undeclared repo, so nested paths never match one.
+    let declared: BTreeSet<String> = repos
+        .iter()
+        .map(|repo| repo.relative_path.clone())
+        .collect();
     let on_disk = find_git_repos_on_disk(&paths.root_dir);
     let undeclared: Vec<&String> = on_disk.difference(&declared).collect();
     if !undeclared.is_empty() {
@@ -279,12 +308,7 @@ fn warn_on_repo_disk_mismatches(
         ));
     }
     if is_monorepo {
-        let mut missing: Vec<&str> = repos
-            .iter()
-            .filter(|repo| !repo.path.is_dir())
-            .map(|repo| repo.name.as_str())
-            .collect();
-        missing.sort();
+        let missing = missing_repos(repos, Path::is_dir);
         if !missing.is_empty() {
             report.warnings.push(format!(
                 "Repos declared in multi.json but not found on disk: {}. In monoRepo mode, create these directories in the workspace.",
@@ -293,11 +317,11 @@ fn warn_on_repo_disk_mismatches(
         }
         return;
     }
-    let missing: Vec<&String> = declared.difference(&on_disk).collect();
+    let missing = missing_repos(repos, is_git_repo_root);
     if !missing.is_empty() {
         report.warnings.push(format!(
             "Repos declared in multi.json but not found on disk: {}. Run `multi sync` to clone them.",
-            missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+            missing.join(", ")
         ));
     }
 }
@@ -404,15 +428,17 @@ pub fn run_doctor_checks(target_dir: &Path, options: &DoctorOptions) -> DoctorRe
     report
 }
 
-/// Apply safe fixes: remove tracked sub-repos from the root git index.
-/// Returns the names of repos that were fixed.
+/// Apply safe fixes: remove tracked sub-repos (regular files or gitlinks)
+/// from the root git index. Registered submodules are left alone because
+/// they also need their `.gitmodules` entry removed. Returns the
+/// workspace-relative paths that were fixed.
 pub fn run_doctor_fixes(target_dir: &Path) -> Result<Vec<String>> {
     let paths = Paths::discover(target_dir, None)?;
     if !is_git_repo_root(&paths.root_dir) || paths.settings()?.is_monorepo() {
         return Ok(Vec::new());
     }
     let repos = load_repos(&paths)?;
-    let tracked = find_tracked_subrepos(&paths.root_dir, &repos);
+    let tracked = tracked_non_submodule_subrepos(&paths.root_dir, &repos);
     if tracked.is_empty() {
         return Ok(Vec::new());
     }

@@ -14,7 +14,11 @@ multi doctor [--strict] [--fix]
 
 Use `--fix` to automatically remove tracked sub-repo directories from the root git
 index in standard mode (`monoRepo: false`) using `git rm -r --cached` (files remain
-on disk).
+on disk). This covers both files tracked inside a sub-repo directory and the gitlink
+entry that `git add .` records for a nested repository.
+
+Repos are located at their configured `path`, so a repo declared with
+`"path": "services/api"` is checked at `services/api`.
 
 ## Checks
 
@@ -27,8 +31,8 @@ on disk).
   - warns if a repo is declared in `multi.json` but missing from disk.
   - warns if a git repo exists on disk but is not declared in `multi.json`.
 - Standard mode (`monoRepo: false`) consistency:
-  - warns if sub-repos are tracked in the root git index.
-  - warns if sub-repos are configured as git submodules.
+  - warns if sub-repos are tracked in the root git index (as files or as a gitlink).
+  - warns if sub-repos are configured as git submodules (these are not fixed by `--fix`; remove the `.gitmodules` entry too).
 - `monoRepo` mode consistency:
   - warns if configured repo directories contain nested `.git` folders.
 
