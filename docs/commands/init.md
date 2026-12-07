@@ -129,7 +129,8 @@ Merged VS Code configuration from all sub-repositories.
 
 ## Notes
 
-- Run this command in an empty directory or an existing Git repository
+- Run this command in an empty directory or an existing Git repository. It refuses to run where a `multi.json` already exists; use `multi add` there instead
+- Repository URLs that are relative filesystem paths are resolved against the workspace root
 - Root git repo and README creation are handled during sync
 - The command performs an initial sync after setup
 - All changes are committed automatically

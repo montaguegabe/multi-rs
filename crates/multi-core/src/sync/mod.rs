@@ -94,11 +94,24 @@ fn clone_into(url: &str, destination: &Path, branch: Option<&str>) -> Result<std
     git_output(parent, &args)
 }
 
-fn clone_repo(repo: &Repository, expected_branch: Option<&str>) -> Result<()> {
+/// A clone URL that is a relative filesystem path is relative to the
+/// workspace root (the directory multi.json lives in), not to wherever git
+/// happens to run. Anything with a scheme or an scp-style `host:path` is
+/// returned unchanged.
+fn resolve_clone_url(url: &str, root_dir: &Path) -> String {
+    let looks_local = !url.contains(':') && Path::new(url).is_relative();
+    if looks_local && root_dir.join(url).is_dir() {
+        return fsx::resolve(&root_dir.join(url)).display().to_string();
+    }
+    url.to_string()
+}
+
+fn clone_repo(repo: &Repository, root_dir: &Path, expected_branch: Option<&str>) -> Result<()> {
     log::debug!("Cloning {}...", repo.name);
     let url = repo.url.as_deref().ok_or_else(|| {
         crate::error::Error::Config(format!("Repository {} has no url to clone.", repo.name))
     })?;
+    let url = &resolve_clone_url(url, root_dir);
 
     // Clone outside the workspace first, then move the checked-out repo into
     // place. This avoids checkout conflicts when the workspace root gitignore
@@ -172,7 +185,7 @@ pub fn clone_repos(paths: &Paths, ensure_on_same_branch: bool) -> Result<()> {
         if try_symlink_repo(repo, paths, &settings, expected_branch.as_deref())? {
             continue;
         }
-        clone_repo(repo, expected_branch.as_deref())?;
+        clone_repo(repo, &paths.root_dir, expected_branch.as_deref())?;
         if let Some(url) = &repo.url {
             register_repo(url, &repo.path);
         }

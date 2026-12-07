@@ -256,6 +256,13 @@ pub fn build_non_interactive_repo_configs(
 
 /// Initialize a multi workspace in `root_dir`.
 pub fn run_init(root_dir: &Path, inputs: &InitInputs) -> Result<()> {
+    let config_path = root_dir.join("multi.json");
+    if config_path.exists() {
+        return Err(Error::Usage(format!(
+            "{} already exists. Use `multi add <url>` to add repositories to this workspace, or remove multi.json to start over.",
+            config_path.display()
+        )));
+    }
     log::info!("Initializing multi workspace...");
     let workspace_name = crate::fsx::file_name(root_dir);
     let configs = if inputs.is_non_interactive() {

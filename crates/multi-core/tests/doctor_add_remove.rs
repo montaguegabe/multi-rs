@@ -340,6 +340,34 @@ fn init_non_interactive_writes_config_syncs_and_commits() {
         "Multi init: Configure multi workspace"
     );
     assert!(git(&root, &["status", "--porcelain"]).is_empty());
+
+    // A second init must not overwrite the existing configuration.
+    let err = run_init(&root, &inputs).unwrap_err();
+    assert!(matches!(err, multi_core::Error::Usage(_)), "{err}");
+    assert!(err.to_string().contains("multi add"), "{err}");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&read(&root.join("multi.json"))).unwrap(),
+        config
+    );
+}
+
+#[test]
+fn relative_local_clone_urls_resolve_against_the_workspace_root() {
+    setup();
+    let scratch = tempfile::tempdir().unwrap();
+    create_remote(scratch.path(), "local-lib", &[]);
+    let root = scratch.path().join("nested/ws");
+    init_repo(&root);
+    let inputs = InitInputs {
+        repo_urls: vec!["../../remotes/local-lib".to_string()],
+        repo_descriptions: vec!["Library".to_string()],
+        github_visibility: "private".into(),
+        github_clone_protocol: "https".into(),
+        ..Default::default()
+    };
+    run_init(&root, &inputs).unwrap();
+    assert!(root.join("local-lib/.git").exists());
+    assert_eq!(current_branch(&root.join("local-lib")), "main");
 }
 
 #[test]
