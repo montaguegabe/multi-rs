@@ -203,3 +203,58 @@ fn doctor_json_and_exit_codes() {
     let out = multi(&f, &["convert-monorepo"]);
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn api_prints_json_for_other_tools() {
+    let f = fixture();
+    let names: serde_json::Value =
+        serde_json::from_str(&stdout(&multi(&f, &["api", "repo-names"]))).unwrap();
+    assert_eq!(names, json!(["a", "b"]));
+    // Probing a non-workspace directory yields an empty list, never an error.
+    let out = multi(&f, &["api", "repo-names", "a"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out).trim(), "[]");
+
+    let subrepos: serde_json::Value =
+        serde_json::from_str(&stdout(&multi(&f, &["api", "subrepos", "."]))).unwrap();
+    assert_eq!(subrepos[0]["name"], "a");
+    assert_eq!(
+        subrepos[0]["path"],
+        f.root
+            .join("a")
+            .canonicalize()
+            .unwrap()
+            .display()
+            .to_string()
+    );
+
+    // The fixture repos have no upstream, which counts as out of sync.
+    assert_eq!(
+        stdout(&multi(&f, &["api", "project-status"])).trim(),
+        "\"out-of-sync\""
+    );
+    std::fs::write(f.root.join("b/README.md"), "changed").unwrap();
+    assert_eq!(
+        stdout(&multi(&f, &["api", "project-status"])).trim(),
+        "\"dirty\""
+    );
+    assert_eq!(
+        stdout(&multi(&f, &["api", "project-status", "missing-dir"])).trim(),
+        "\"missing\""
+    );
+
+    let diff: String =
+        serde_json::from_str(&stdout(&multi(&f, &["api", "repo-diff", "b"]))).unwrap();
+    assert!(diff.contains("-b") && diff.contains("+changed"), "{diff}");
+    let no_repo: String =
+        serde_json::from_str(&stdout(&multi(&f, &["api", "repo-diff", "missing-dir"]))).unwrap();
+    assert_eq!(no_repo, "");
+
+    let summary: serde_json::Value =
+        serde_json::from_str(&stdout(&multi(&f, &["api", "projects-summary", "."]))).unwrap();
+    assert_eq!(summary[0]["status"], "dirty");
+    assert_eq!(summary[0]["subRepos"].as_array().unwrap().len(), 2);
+    let detail: serde_json::Value =
+        serde_json::from_str(&stdout(&multi(&f, &["api", "project-detail"]))).unwrap();
+    assert_eq!(detail["repositories"].as_array().unwrap().len(), 3);
+}

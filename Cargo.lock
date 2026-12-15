@@ -397,6 +397,7 @@ dependencies = [
  "multi-core",
  "open",
  "percent-encoding",
+ "serde",
  "serde_json",
  "tempfile",
 ]

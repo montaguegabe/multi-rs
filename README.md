@@ -94,6 +94,7 @@ Product-prefixed slugs are shortened to local folder names when they match the w
 | `multi collaborator add\|accept\|remove` | Manage GitHub collaborators across every workspace repo via `gh` |
 | `multi convert-monorepo --confirm` | Convert a standard workspace to monorepo mode (destructive) |
 | `multi open PATH` | Open a project in Multi Desktop (`multi://open?path=...`) |
+| `multi api <repo-names\|subrepos\|project-status\|repo-diff\|project-detail\|projects-summary> [PATH]` | Print project inspection data as JSON for other tools |
 | `multi service [--host 127.0.0.1] [--port 0]` | Run the loopback JSON service used by local tools |
 
 Every command accepts `--verbose`. After most commands `multi` checks that all cloned repos are on their expected branches and prints a warning when they are not.

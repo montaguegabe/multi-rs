@@ -23,7 +23,8 @@ nav = [
     { "git" = "commands/git.md" },
     { "hooks" = "commands/hooks.md" },
     { "skills" = "commands/skills.md" },
-    { "doctor" = "commands/doctor.md" }
+    { "doctor" = "commands/doctor.md" },
+    { "api" = "commands/api.md" }
   ]},
   { "Configuration" = "configuration.md" },
   { "Contributing" = "contributing.md" },

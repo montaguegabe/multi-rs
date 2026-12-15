@@ -3,6 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+
+use crate::api::{run_api, ApiCommand};
 use multi_core::add_remove::{add_repo, remove_repo, RemoveOptions};
 use multi_core::branch::{check_branch_alignment, set_branch_in_all_repos};
 use multi_core::collaborator::{
@@ -66,6 +68,14 @@ pub enum Command {
         /// Override directory name derived from URL.
         #[arg(long)]
         name: Option<String>,
+    },
+    /// Print project inspection data as JSON for other local tools.
+    ///
+    /// Repo names, sub-repos, git status, diffs and summaries, computed with
+    /// the same rules as `multi doctor` and Multi Desktop.
+    Api {
+        #[command(subcommand)]
+        command: ApiCommand,
     },
     /// Show branch state and expected-branch alignment.
     ///
@@ -397,6 +407,7 @@ pub fn run(cli: &Cli) -> Result<()> {
         Command::Add { repo_url, name } => {
             add_repo(&cwd()?, repo_url, name.as_deref())?;
         }
+        Command::Api { command } => run_api(command)?,
         Command::Branch { .. } => {
             check_branch_alignment(&workspace(None)?)?;
         }

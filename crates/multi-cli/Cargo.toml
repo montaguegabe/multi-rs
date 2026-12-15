@@ -18,6 +18,7 @@ path = "src/main.rs"
 multi-core = { path = "../multi-core", version = "4.0.0" }
 clap.workspace = true
 log.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 open.workspace = true
 percent-encoding.workspace = true

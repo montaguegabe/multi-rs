@@ -1,5 +1,6 @@
 //! `multi` command-line interface.
 
+mod api;
 mod cli;
 
 use std::process::ExitCode;
